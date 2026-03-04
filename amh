@@ -149,7 +149,7 @@ while $RUNNING; do
     if $DRY_RUN; then
       log "dry-run: would send to pane $pane"
     else
-      ntm send "$SESSION" --pane="$pane" "$MESSAGE" 2>/dev/null && {
+      ntm send "$SESSION" --pane="$pane" "$MESSAGE" >/dev/null 2>&1 && {
         poke_count=$((poke_count + 1))
         log "cycle $cycle_count: poked pane $pane"
       } || {
