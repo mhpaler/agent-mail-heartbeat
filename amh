@@ -18,7 +18,7 @@ set -euo pipefail
 VERSION="0.1.0"
 
 # Defaults
-INTERVAL=30
+INTERVAL=10
 IDLE_ONLY=true
 DRY_RUN=false
 VERBOSE=false
@@ -38,7 +38,7 @@ ARGUMENTS
   <session>       ntm session name (required)
 
 OPTIONS
-  -i, --interval <sec>    Poll interval in seconds (default: 30)
+  -i, --interval <sec>    Poll interval in seconds (default: 10)
   -m, --message <text>    Custom nudge message
   -a, --all               Poke all panes, not just idle (WAITING) ones
   -n, --dry-run           Show what would be sent without sending

@@ -43,7 +43,7 @@ ln -s $(pwd)/amh /usr/local/bin/amh
 # Start heartbeat for an ntm session
 amh ets
 
-# Custom interval (default: 30s)
+# Custom interval (default: 10s)
 amh ets --interval 15
 
 # Verbose logging
@@ -67,7 +67,7 @@ kill $AMH_PID
 
 ## How It Works
 
-Every `--interval` seconds (default 30):
+Every `--interval` seconds (default 10):
 
 1. Queries `ntm activity <session> --json` for pane states
 2. Finds panes in `WAITING` state (idle agents)
