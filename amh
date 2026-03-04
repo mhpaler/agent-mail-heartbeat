@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+# amh — Agent Mail Heartbeat
+# Nudges idle agents in an ntm session to check their Agent Mail inbox.
+#
+# Usage:
+#   amh <session> [options]
+#   amh ets                              # defaults: 30s interval, idle-only
+#   amh ets --interval 15                # faster polling
+#   amh ets --all                        # poke all panes, not just idle
+#   amh ets --message "Check inbox now"  # custom nudge text
+#   amh ets --dry-run                    # show what would be sent
+#
+# Dependencies: ntm, jq
+# License: MIT
+
+set -euo pipefail
+
+VERSION="0.1.0"
+
+# Defaults
+INTERVAL=30
+IDLE_ONLY=true
+DRY_RUN=false
+VERBOSE=false
+MESSAGE="Check your Agent Mail inbox for new messages from the pilot or peer agents."
+
+usage() {
+  cat <<'EOF'
+amh — Agent Mail Heartbeat
+
+Nudges idle agents in an ntm session to check their Agent Mail inbox.
+Designed for multi-agent workflows using MCP Agent Mail + ntm.
+
+USAGE
+  amh <session> [options]
+
+ARGUMENTS
+  <session>       ntm session name (required)
+
+OPTIONS
+  -i, --interval <sec>    Poll interval in seconds (default: 30)
+  -m, --message <text>    Custom nudge message
+  -a, --all               Poke all panes, not just idle (WAITING) ones
+  -n, --dry-run           Show what would be sent without sending
+  -v, --verbose           Log each action to stderr
+  -V, --version           Print version and exit
+  -h, --help              Show this help
+
+EXAMPLES
+  amh ets                           # start heartbeat for session "ets"
+  amh ets -i 15 -v                  # 15s interval, verbose logging
+  amh ets --dry-run                 # preview without sending
+  amh ets -m "Inbox check time."    # custom message
+
+SIGNALS
+  SIGINT/SIGTERM    graceful shutdown
+
+DEPENDENCIES
+  ntm    Named Tmux Manager (for pane discovery and message injection)
+  jq     JSON processor (for parsing ntm activity --json)
+
+EOF
+  exit 0
+}
+
+log() {
+  if $VERBOSE; then
+    printf '[amh %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2
+  fi
+}
+
+die() {
+  printf 'amh: %s\n' "$*" >&2
+  exit 1
+}
+
+# --- Parse args ---
+
+SESSION=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help)     usage ;;
+    -V|--version)  echo "amh $VERSION"; exit 0 ;;
+    -i|--interval) INTERVAL="$2"; shift 2 ;;
+    -m|--message)  MESSAGE="$2"; shift 2 ;;
+    -a|--all)      IDLE_ONLY=false; shift ;;
+    -n|--dry-run)  DRY_RUN=true; VERBOSE=true; shift ;;
+    -v|--verbose)  VERBOSE=true; shift ;;
+    -*)            die "unknown option: $1 (try --help)" ;;
+    *)
+      if [[ -z "$SESSION" ]]; then
+        SESSION="$1"; shift
+      else
+        die "unexpected argument: $1"
+      fi
+      ;;
+  esac
+done
+
+[[ -z "$SESSION" ]] && die "session name required (try --help)"
+
+# --- Preflight ---
+
+command -v ntm >/dev/null 2>&1 || die "ntm not found — install from https://github.com/..."
+command -v jq  >/dev/null 2>&1 || die "jq not found — install with: apt install jq"
+
+# Verify session exists
+ntm activity "$SESSION" >/dev/null 2>&1 || die "session '$SESSION' not found (try: ntm list)"
+
+# --- Graceful shutdown ---
+
+RUNNING=true
+trap 'RUNNING=false; log "shutting down"' INT TERM
+
+# --- Main loop ---
+
+log "started session=$SESSION interval=${INTERVAL}s idle_only=$IDLE_ONLY"
+log "message: $MESSAGE"
+
+poke_count=0
+cycle_count=0
+
+while $RUNNING; do
+  sleep "$INTERVAL" &
+  wait $! 2>/dev/null || true  # interruptible sleep
+  $RUNNING || break
+
+  cycle_count=$((cycle_count + 1))
+
+  # Check session still exists
+  activity_json=$(ntm activity "$SESSION" --json 2>/dev/null) || {
+    log "session gone, exiting"
+    break
+  }
+
+  # Extract panes to poke
+  if $IDLE_ONLY; then
+    panes=$(echo "$activity_json" | jq -r '.agents[] | select(.state=="WAITING") | .pane' 2>/dev/null)
+  else
+    panes=$(echo "$activity_json" | jq -r '.agents[].pane' 2>/dev/null)
+  fi
+
+  if [[ -z "$panes" ]]; then
+    log "cycle $cycle_count: no panes to poke"
+    continue
+  fi
+
+  for pane in $panes; do
+    if $DRY_RUN; then
+      log "dry-run: would send to pane $pane"
+    else
+      ntm send "$SESSION" --pane="$pane" "$MESSAGE" 2>/dev/null && {
+        poke_count=$((poke_count + 1))
+        log "cycle $cycle_count: poked pane $pane"
+      } || {
+        log "cycle $cycle_count: failed to poke pane $pane"
+      }
+    fi
+  done
+done
+
+log "stopped after $cycle_count cycles, $poke_count pokes sent"
