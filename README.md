@@ -37,29 +37,46 @@ ln -s $(pwd)/amh /usr/local/bin/amh
 
 **Dependencies**: `ntm`, `jq`
 
+## Quick Start
+
+```bash
+# Spawn a multi-agent session
+ntm spawn myproject --cc=3
+
+# ... assign work to panes ...
+
+# Start heartbeat in background
+amh myproject -v &
+echo $! > /tmp/amh-myproject.pid
+
+# When done:
+kill $(cat /tmp/amh-myproject.pid 2>/dev/null) 2>/dev/null
+ntm kill myproject
+```
+
 ## Usage
 
 ```bash
 # Start heartbeat for an ntm session
-amh ets
+amh myproject
 
 # Custom interval (default: 10s)
-amh ets --interval 15
+amh myproject --interval 15
 
 # Verbose logging
-amh ets -v
+amh myproject -v
 
 # Preview without sending
-amh ets --dry-run
+amh myproject --dry-run
 
 # Poke ALL panes, not just idle ones
-amh ets --all
+amh myproject --all
 
 # Custom message
-amh ets -m "Check your inbox — pilot sent new instructions."
+amh myproject -m "Check your inbox — pilot sent new instructions."
 
 # Run in background
-amh ets -v &
+amh myproject -v &
 AMH_PID=$!
 # ... later ...
 kill $AMH_PID
@@ -84,22 +101,6 @@ Agents that are `GENERATING` or `THINKING` are skipped by default — no interru
 | Codex CLI | Yes | Receives prompt, runs inbox check |
 | Gemini CLI | Yes | Receives prompt as user input |
 | Any tmux pane | Yes | `ntm send` is just tmux `send-keys` |
-
-## Integration with Orchestration
-
-`amh` is designed to be started by orchestration tools (like [Pilot House](https://github.com/...)) as part of the session lifecycle:
-
-```bash
-# In your spawn script:
-ntm spawn myproject --cc=3
-# ... assign work ...
-amh myproject -v &
-echo $! > /tmp/amh-myproject.pid
-
-# In your cleanup:
-kill $(cat /tmp/amh-myproject.pid 2>/dev/null) 2>/dev/null
-ntm kill myproject
-```
 
 ## Options
 
